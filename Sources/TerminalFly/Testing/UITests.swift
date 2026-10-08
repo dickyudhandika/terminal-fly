@@ -68,6 +68,51 @@ enum UITests {
                 TestHarness.expect(!controller.isVisible, "toggle() hides a visible panel")
             }
 
+            TestHarness.group("PanelController — show() focuses the terminal") {
+                let controller = PanelController()
+                let panel = controller.panel
+                let frontBefore = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+                controller.show()
+                // Give the window server a moment to grant key status and the
+                // shell a moment to be ready to read input.
+                RunLoop.current.run(until: Date().addingTimeInterval(2.0))
+
+                TestHarness.expect(panel.isKeyWindow,
+                                   "show() makes the panel the key window")
+                TestHarness.expect(panel.firstResponder is TerminalView,
+                                   "first responder is the terminal surface after show()")
+
+                // Focus must not cost the frontmost app its menu bar. AppKit
+                // does mark us active when a `.nonactivatingPanel` takes key
+                // (that is what lets the keyboard move), so assert on who is
+                // actually frontmost rather than on `NSApp.isActive`.
+                TestHarness.equal(frontBefore, NSWorkspace.shared.frontmostApplication?.bundleIdentifier,
+                                  "show() does not move the frontmost app")
+
+                // The product claim: type the instant the panel appears, with no
+                // click inside it first. `sendEvent` is the path a real keystroke
+                // takes — AppKit hands it to the key window's first responder,
+                // which is the terminal only because `show()` put it there.
+                let marker = "TERMINALFLY_AUTOFOCUS_OK"
+                for character in "echo \(marker)\r" {
+                    NSApp.sendEvent(characterEvent(character, in: panel))
+                }
+
+                var typed = false
+                let deadline = Date().addingTimeInterval(5)
+                while Date() < deadline {
+                    if screenText(of: controller.surface).contains(marker) {
+                        typed = true
+                        break
+                    }
+                    RunLoop.current.run(until: Date().addingTimeInterval(0.15))
+                }
+                TestHarness.expect(typed,
+                                   "keystrokes typed after show() reach the shell without a click")
+
+                controller.hide()
+            }
+
             TestHarness.group("PanelController — opacity clamping") {
                 let controller = PanelController()
                 controller.setOpacity(0.5)
@@ -716,6 +761,24 @@ enum UITests {
         let terminal = surface.getTerminal()
         let end = Position(col: max(0, terminal.cols - 1), row: max(0, terminal.rows - 1))
         return terminal.getText(start: Position(col: 0, row: 0), end: end)
+    }
+
+
+    /// A plain (unmodified) keystroke for `panel`, as AppKit would deliver one.
+    static func characterEvent(_ character: Character, in panel: NSWindow) -> NSEvent {
+        let text = String(character)
+        return NSEvent.keyEvent(
+            with: .keyDown,
+            location: .zero,
+            modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: panel.windowNumber,
+            context: nil,
+            characters: text,
+            charactersIgnoringModifiers: text,
+            isARepeat: false,
+            keyCode: 0
+        )!
     }
 
     /// Builds a bare Cmd keystroke for `panel`, as AppKit would deliver it.

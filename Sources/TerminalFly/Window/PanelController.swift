@@ -181,6 +181,7 @@ final class PanelController {
 
     func show() {
         panel.orderFrontRegardless()
+        focusTerminal()
     }
 
     func hide() {
@@ -189,6 +190,30 @@ final class PanelController {
 
     func toggle() {
         isVisible ? hide() : show()
+    }
+
+    /// Makes the panel the key window and hands keyboard input to whichever
+    /// surface currently fills it, so typing works the instant the panel
+    /// appears instead of only after a click inside it.
+    ///
+    /// `makeKey()` is the whole trick, and the reason the panel is a
+    /// `.nonactivatingPanel` with `canBecomeKey == true`: it grants key status
+    /// without activating the app, so the frontmost app keeps its menu bar.
+    /// `orderFrontRegardless()` in `show()` has already put the panel on
+    /// screen; this only claims the keyboard.
+    func focusTerminal() {
+        guard panel.isVisible else { return }
+        panel.makeKey()
+        // `makeFirstResponder` is a no-op on a window that is not yet key, and
+        // AppKit may not have processed the key-window transition by now. One
+        // runloop turn is enough for it to land.
+        if !panel.isKeyWindow {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.01))
+        }
+        let target: NSView? = isHerdrMode ? herdrSurface : surface
+        if let target {
+            panel.makeFirstResponder(target)
+        }
     }
 
     // MARK: - Position
