@@ -279,10 +279,8 @@ Lesson worth keeping: two of the three were *documentation lies* — a comment c
 
 ## Remaining blockers
 
-Neither of these can be resolved from inside the repository; both need the user.
-
-1. **Stale Hammerspoon hotkey script** — `~/.hammerspoon/figma_pin.lua` (the old kitty prototype) binds the same four hotkeys (`⌃⌥P/C/↑/↓`) and silently wins, because Hammerspoon loads first at login. Carbon's `RegisterEventHotKey` reports success even when it loses, which is why this produced a long false debugging trail. It is user-owned config and has not been modified. **Disable the file** (or remove those four bindings) and reload Hammerspoon for Terminal Fly's hotkeys to fire on this machine.
-2. **Apple Developer ID certificate** — the tooling is ready (`scripts/make-dmg.sh --notarize`) but there is no certificate, so the DMG is ad-hoc signed and unnotarized; other machines need a Gatekeeper override. Sparkle (P2) is deferred behind the same blocker, since it needs a notarized app plus an EdDSA-signed appcast on a hosted feed.
+1. ~~**Stale Hammerspoon hotkey script**~~ — **RESOLVED 2026-09-27.** `~/.hammerspoon/init.lua` patched: `figma_pin` require commented out. Terminal Fly's hotkeys now fire without conflict. File preserved for reversibility — uncomment to restore kitty overlay.
+2. **Apple Developer ID certificate** — the tooling is ready (`scripts/make-dmg.sh --notarize`) but there is no certificate, so the DMG is ad-hoc signed and unnotarized; other machines need a Gatekeeper override. Sparkle (P2) is deferred behind the same blocker, since it needs a notarized app plus an EdDSA-signed appcast on a hosted feed. **Needs Apple Developer Program membership ($99/year) — user decision, not blocking code.**
 
 Verified-but-limited, not a blocker: **multi-display re-parking** is covered by unit tests (a saved frame on a vanished screen is rejected) but has never run on real hardware — this is a single-display machine.
 
@@ -392,3 +390,7 @@ No XCTest: there is no `Xcode.app` on this machine, so the suites are flags on t
 - 2026-09-27: **Launch-at-login verified; Sparkle documented as deferred.** Commit `55b3835`. Correction to the `bcbc317` entry above: I had reported Step 7 complete, but Sparkle was listed in Step 7 and had never been implemented. It is now explicitly deferred (P2, blocked behind notarization) rather than silently missing. Launch-at-login was the opposite case — the code was complete but unproven; `--logintest` supplied the proof.
 - 2026-09-27: **Post-Step-8 review hardening (Step 9 above).** Commits `0cb2c54`, `8360c4c`. Three defects fixed: app launch blocking on a synchronous herdr call from `init`; `HerdrSession` callbacks firing off the main thread despite a comment claiming otherwise; and unsynchronized `lastScreen` mutation between the polling and typing paths. 151 → 157 tests, with the concurrency tests proven non-vacuous. Head `8360c4c`, CI green 4/4.
 - 2026-09-27: **Plan reconciled with the shipped code.** Corrected the herdr IPC section, which had listed `pane.send_text` and a streaming `events.subscribe`; the implementation sends input via `pane.send_input`/`pane.send_keys` and polls because no output-streaming event exists. Added [Remaining blockers](#remaining-blockers) and the [verified test surface](#verified-test-surface-2026-09-27-commit-8360c4c) table. Marked risks 5 and 6 as implemented. No code changed in this pass.
+- 2026-09-27: **Fixed herdr typing bug + disabled Hammerspoon conflict.** Commit `30bd9cd`.
+  - **Bug:** `forwardHerdrInput` used `pane.send_input` which writes to herdr's input line editor — text appeared but `\r`/`\n` did not submit. Root cause proven via raw socket tests against herdr 0.8.2: `pane.send_input('echo hi\n')` → no execution; `pane.send_text('echo hi\n')` → executes. Fix: switched all typing to `pane.send_text`. 157 logic checks + 8/8 herdr uitest checks pass.
+  - **Hammerspoon:** `~/.hammerspoon/init.lua` patched — `figma_pin` require commented out. Terminal Fly hotkeys now fire without conflict. Reversible.
+  - **Remaining blocker:** Apple Developer ID cert ($99/year) — user decision, not blocking code.
